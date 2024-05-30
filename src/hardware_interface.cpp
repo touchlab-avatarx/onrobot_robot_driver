@@ -9,6 +9,182 @@
 namespace onrobot
 {
 
-// auto logger = rclcpp::get_logger("Onrobot2FG7PositionHardwareInterface");
+auto logger = rclcpp::get_logger("Onrobot2FG7PositionHardwareInterface");
 
-}   // namespace onrobot
+hardware_interface::CallbackReturn
+Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::HardwareInfo & info)
+{
+  if (hardware_interface::SystemInterface::on_init(info) !=
+      hardware_interface::CallbackReturn::SUCCESS)
+  {
+      return hardware_interface::CallbackReturn::ERROR;
+  }
+  RCLCPP_INFO(logger, "Joints %f", info_.joints.size());
+  // init variables for low-pass filtering
+  current_position_.resize(info_.joints.size(), 0.0);
+  current_velocity_.resize(info_.joints.size(), 0.0);
+  current_position_filt_.resize(info_.joints.size(), 0.0);
+  current_velocity_filt_.resize(info_.joints.size(), 0.0);
+
+  // init variables for exporting state and command interfaces
+  hw_states_position_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
+  hw_states_velocity_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
+  hw_states_force_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
+  hw_commands_.resize(info_.joints.size(), 0.1);           // Quiet NaN ???
+
+  rclcpp::NodeOptions options;
+  options.arguments({ "--ros-args", "-r", "__node:=onrobot_driver" + info_.name });
+
+  node_ = rclcpp::Node::make_shared("onrobot_driver_", options);
+
+  alpha_ = std::atof(info_.hardware_parameters["position_filtering"].c_str());
+  beta_ = std::atof(info_.hardware_parameters["velocity_filtering"].c_str());
+  force_ = std::atof(info_.hardware_parameters["force"].c_str());
+
+  node_->declare_parameter("position_filtering", alpha_);
+  node_->declare_parameter("velocity_filtering", beta_);
+  node_->declare_parameter("force", force_);
+
+  param_subscriber_ = std::make_shared<rclcpp::ParameterEventHandler>(node_);
+
+  auto cb = [this](const rclcpp::Parameter & p) {
+    RCLCPP_INFO_STREAM(logger, p.get_name());
+    if (p.get_name() == "position_filtering")
+      alpha_ = p.as_double();
+    if (p.get_name() == "velocity_filtering")
+      beta_ = p.as_double();
+    if (p.get_name() == "force")
+      force_ = p.as_double();
+  };
+  cb_handle_pos = param_subscriber_->add_parameter_callback("position_filtering", cb);
+  cb_handle_vel = param_subscriber_->add_parameter_callback("velocity_filtering", cb);
+  cb_handle_force = param_subscriber_->add_parameter_callback("force", cb);
+  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+std::vector<hardware_interface::StateInterface>
+Onrobot2FG7PositionHardwareInterface::export_state_interfaces()
+{
+  std::vector<hardware_interface::StateInterface> state_interfaces;
+  for (std::size_t i = 0; i < info_.joints.size(); ++i)
+  {
+    state_interfaces.emplace_back(hardware_interface::StateInterface(
+      info_.joints[i].name, hardware_interface::HW_IF_POSITION, &hw_states_position_[i]));
+    state_interfaces.emplace_back(hardware_interface::StateInterface(
+      info_.joints[i].name, hardware_interface::HW_IF_VELOCITY, &hw_states_velocity_[i]));
+    state_interfaces.emplace_back(hardware_interface::StateInterface(
+      info_.joints[i].name, hardware_interface::HW_IF_EFFORT, &hw_states_force_[i]));
+  }
+  return state_interfaces;
+}
+
+std::vector<hardware_interface::CommandInterface>
+Onrobot2FG7PositionHardwareInterface::export_command_interfaces()
+{
+  std::vector<hardware_interface::CommandInterface> command_interfaces;
+  for (std::size_t i = 0; i < info_.joints.size(); ++i)
+  {
+    command_interfaces.emplace_back(hardware_interface::CommandInterface(
+      info_.joints[i].name, hardware_interface::HW_IF_POSITION, &hw_commands_[i]));
+  }
+  return command_interfaces;
+}
+
+hardware_interface::CallbackReturn
+Onrobot2FG7PositionHardwareInterface::on_activate(
+                                        const rclcpp_lifecycle::State & /*previous_state*/)
+{
+  api_ = std::unique_ptr<Robot2FG7>(new Robot2FG7());
+  int port = std::stoi(info_.hardware_parameters["port"]);
+  std::string address = info_.hardware_parameters["address"];
+  // RCLCPP_INFO(logger, "Connecting Onrobot 2FG7 (address: '%s') on port '%d'...",
+  //  address.c_str(), port);
+
+  try
+  {
+    api_->init(address, port);
+  }
+  catch(...)
+  {
+    RCLCPP_FATAL(logger, "Can't connect to port '%s'", port);
+    return hardware_interface::CallbackReturn::ERROR;
+  }
+
+  RCLCPP_INFO(logger, "Onrobot 2FG7connected.");
+
+  RCLCPP_INFO(logger, "firmware '%s', serial '%s'",
+  api_->get_firmware().c_str(),
+  api_->get_serial().c_str());
+
+  api_->set_force(force_);
+
+  for (std::size_t i = 0; i < info_.joints.size(); ++i)
+  {
+    if (std::isnan(hw_states_position_[i]))
+    {
+      hw_states_position_[i] = 0.0;
+    }
+    if (std::isnan(hw_states_velocity_[i]))
+    {
+      hw_states_velocity_[i] = 0.0;
+    }
+
+    if (std::isnan(hw_commands_[i]))
+    {
+      hw_commands_[i] = 0.0;
+    }
+  }
+  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+hardware_interface::CallbackReturn
+Onrobot2FG7PositionHardwareInterface::on_deactivate(const rclcpp_lifecycle::State & )
+{
+  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::read(const rclcpp::Time& time,
+                                                                  const rclcpp::Duration& period)
+{
+  if (rclcpp::ok())
+  {
+    rclcpp::spin_some(node_);
+  }
+
+  double target_position;
+  api_->get_state(hw_states_position_[0], hw_states_velocity_[0],
+                  hw_states_force_[0], target_position);
+  RCLCPP_INFO(logger, "target position %f", target_position);
+  // What position is controller sending??  Currently it's 0.000000, why???
+
+  // low-pass filtering
+  for (std::size_t i = 0; i < info_.joints.size(); ++i)
+  {
+    current_position_filt_[i] = current_position_filt_[i] * (1.0 - alpha_) +
+                                current_position_[i] * alpha_;
+    current_velocity_filt_[i] = current_velocity_filt_[i] * (1.0 - beta_) +
+                                current_velocity_[i] * beta_;
+  }
+
+  // pass the filtered positions and velocities to hw_states_ to be exported
+  for (std::size_t i = 0; i < info_.joints.size(); ++i)
+  {
+    hw_states_position_[i] = current_position_filt_[i];
+    hw_states_velocity_[i] = current_velocity_filt_[i];
+  }
+  return hardware_interface::return_type::OK;
+}
+
+hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::write(
+  const rclcpp::Time& time, const rclcpp::Duration& period)
+{
+  api_->set_position(hw_commands_[0]);
+  return hardware_interface::return_type::OK;
+}
+
+}  // namespace onrobot
+
+#include "pluginlib/class_list_macros.hpp"
+
+PLUGINLIB_EXPORT_CLASS(onrobot::Onrobot2FG7PositionHardwareInterface,
+  hardware_interface::SystemInterface)

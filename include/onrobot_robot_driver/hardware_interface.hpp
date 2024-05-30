@@ -42,21 +42,33 @@ public:
     const rclcpp::Time & time, const rclcpp::Duration & period) final;
 
 protected:
-  std::unique_ptr<Robot2FG7> onrobot_2fg7_;
+  std::unique_ptr<Robot2FG7> api_;
+
+  std::vector<double> joints_offset_;
 
   // exposed to hw_interface
   std::vector<double> hw_commands_;
   std::vector<double> hw_states_position_;
   std::vector<double> hw_states_velocity_;
+  std::vector<double> hw_states_force_;
+
 
   std::vector<double> current_position_;
   std::vector<double> current_velocity_;
+  std::vector<double> current_position_filt_;
+  std::vector<double> current_velocity_filt_;
+
+  // filter parameters
+  double alpha_;
+  double beta_;
+  double force_;
+  std::shared_ptr<rclcpp::ParameterEventHandler> param_subscriber_;
 
   // callback handles for dynamic configuration
   std::shared_ptr<rclcpp::ParameterCallbackHandle> cb_handle_pos;
   std::shared_ptr<rclcpp::ParameterCallbackHandle> cb_handle_vel;
+  std::shared_ptr<rclcpp::ParameterCallbackHandle> cb_handle_force;
   rclcpp::Node::SharedPtr node_;
-
 };
 
 }   // namespace onrobot
