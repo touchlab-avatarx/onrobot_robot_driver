@@ -50,18 +50,16 @@ protected:
   std::vector<double> hw_commands_;
   std::vector<double> hw_states_position_;
   std::vector<double> hw_states_velocity_;
+  std::vector<double> hw_states_command_;
   std::vector<double> hw_states_force_;
-
-
-  std::vector<double> current_position_;
-  std::vector<double> current_velocity_;
-  std::vector<double> current_position_filt_;
-  std::vector<double> current_velocity_filt_;
+  double position_min_;
+  double position_max_;
 
   // filter parameters
   double alpha_;
   double beta_;
   double force_;
+  bool use_commanded;
   std::shared_ptr<rclcpp::ParameterEventHandler> param_subscriber_;
 
   // callback handles for dynamic configuration
