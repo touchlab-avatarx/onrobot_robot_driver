@@ -126,9 +126,6 @@ def launch_setup(context, *args, **kwargs):
         control_node,
         robot_state_publisher_node,
         joint_state_broadcaster_spawner,
-        # robot_controller_spawner,
-        # rviz_node,
-        # delayed_rviz_spawner,
         delayed_robot_controller_spawner,
     ]
 

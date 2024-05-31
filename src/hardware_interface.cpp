@@ -19,18 +19,13 @@ Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::Hardware
   {
       return hardware_interface::CallbackReturn::ERROR;
   }
-  RCLCPP_INFO(logger, "Joints %f", info_.joints.size());
-  // init variables for low-pass filtering
-  current_position_.resize(info_.joints.size(), 0.0);
-  current_velocity_.resize(info_.joints.size(), 0.0);
-  current_position_filt_.resize(info_.joints.size(), 0.0);
-  current_velocity_filt_.resize(info_.joints.size(), 0.0);
 
   // init variables for exporting state and command interfaces
   hw_states_position_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   hw_states_velocity_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
+  hw_states_command_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   hw_states_force_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
-  hw_commands_.resize(info_.joints.size(), 0.1);           // Quiet NaN ???
+  hw_commands_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
 
   rclcpp::NodeOptions options;
   options.arguments({ "--ros-args", "-r", "__node:=onrobot_driver" + info_.name });
@@ -40,6 +35,7 @@ Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::Hardware
   alpha_ = std::atof(info_.hardware_parameters["position_filtering"].c_str());
   beta_ = std::atof(info_.hardware_parameters["velocity_filtering"].c_str());
   force_ = std::atof(info_.hardware_parameters["force"].c_str());
+  use_commanded = info_.hardware_parameters["use_commanded"] == "true";
 
   node_->declare_parameter("position_filtering", alpha_);
   node_->declare_parameter("velocity_filtering", beta_);
@@ -48,13 +44,15 @@ Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::Hardware
   param_subscriber_ = std::make_shared<rclcpp::ParameterEventHandler>(node_);
 
   auto cb = [this](const rclcpp::Parameter & p) {
-    RCLCPP_INFO_STREAM(logger, p.get_name());
     if (p.get_name() == "position_filtering")
       alpha_ = p.as_double();
     if (p.get_name() == "velocity_filtering")
       beta_ = p.as_double();
     if (p.get_name() == "force")
+    {
       force_ = p.as_double();
+      if(api_ != nullptr) api_->set_force(force_);
+    }
   };
   cb_handle_pos = param_subscriber_->add_parameter_callback("position_filtering", cb);
   cb_handle_vel = param_subscriber_->add_parameter_callback("velocity_filtering", cb);
@@ -97,24 +95,23 @@ Onrobot2FG7PositionHardwareInterface::on_activate(
   api_ = std::unique_ptr<Robot2FG7>(new Robot2FG7());
   int port = std::stoi(info_.hardware_parameters["port"]);
   std::string address = info_.hardware_parameters["address"];
-  // RCLCPP_INFO(logger, "Connecting Onrobot 2FG7 (address: '%s') on port '%d'...",
-  //  address.c_str(), port);
-
   try
   {
     api_->init(address, port);
   }
   catch(...)
   {
-    RCLCPP_FATAL(logger, "Can't connect to port '%s'", port);
+    RCLCPP_FATAL_STREAM(logger, "Can't connect to port " << port);
     return hardware_interface::CallbackReturn::ERROR;
   }
 
-  RCLCPP_INFO(logger, "Onrobot 2FG7connected.");
+  position_max_ = api_->get_max_position() * 0.5;
+  position_min_ = api_->get_min_position() * 0.5;
 
-  RCLCPP_INFO(logger, "firmware '%s', serial '%s'",
-  api_->get_firmware().c_str(),
-  api_->get_serial().c_str());
+  RCLCPP_INFO_STREAM(logger, "Onrobot 2FG7connected.");
+
+  RCLCPP_INFO_STREAM(logger, "firmware '" << api_->get_firmware() <<
+                              "', serial '" << api_->get_serial() << "'");
 
   api_->set_force(force_);
 
@@ -122,7 +119,7 @@ Onrobot2FG7PositionHardwareInterface::on_activate(
   {
     if (std::isnan(hw_states_position_[i]))
     {
-      hw_states_position_[i] = 0.0;
+      hw_states_position_[i] = position_max_;
     }
     if (std::isnan(hw_states_velocity_[i]))
     {
@@ -131,7 +128,7 @@ Onrobot2FG7PositionHardwareInterface::on_activate(
 
     if (std::isnan(hw_commands_[i]))
     {
-      hw_commands_[i] = 0.0;
+      hw_commands_[0] = position_max_;
     }
   }
   return hardware_interface::CallbackReturn::SUCCESS;
@@ -151,34 +148,28 @@ hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::read(const
     rclcpp::spin_some(node_);
   }
 
-  double target_position;
-  api_->get_state(hw_states_position_[0], hw_states_velocity_[0],
-                  hw_states_force_[0], target_position);
-  RCLCPP_INFO(logger, "target position %f", target_position);
-  // What position is controller sending??  Currently it's 0.000000, why???
+  double measured_position;
+  double measured_velocity;
+  double measured_force;
+  double last_command;
+  api_->get_state(measured_position, measured_velocity,
+                  measured_force, last_command);
+  // Use commanded position instead of measured if requested
+  measured_position = use_commanded ? last_command * 0.5 : measured_position * 0.5;
+  measured_velocity *= 0.5;
 
   // low-pass filtering
-  for (std::size_t i = 0; i < info_.joints.size(); ++i)
-  {
-    current_position_filt_[i] = current_position_filt_[i] * (1.0 - alpha_) +
-                                current_position_[i] * alpha_;
-    current_velocity_filt_[i] = current_velocity_filt_[i] * (1.0 - beta_) +
-                                current_velocity_[i] * beta_;
-  }
+  hw_states_position_[0] = hw_states_position_[0] * (1.0 - alpha_) + measured_position * alpha_;
+  hw_states_velocity_[0] = hw_states_velocity_[0] * (1.0 - beta_) + measured_velocity * beta_;
 
-  // pass the filtered positions and velocities to hw_states_ to be exported
-  for (std::size_t i = 0; i < info_.joints.size(); ++i)
-  {
-    hw_states_position_[i] = current_position_filt_[i];
-    hw_states_velocity_[i] = current_velocity_filt_[i];
-  }
   return hardware_interface::return_type::OK;
 }
 
 hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::write(
   const rclcpp::Time& time, const rclcpp::Duration& period)
 {
-  api_->set_position(hw_commands_[0]);
+  double cmd = std::max(position_min_, std::min(position_max_, hw_commands_[0]));
+  api_->set_position(cmd * 2.0);
   return hardware_interface::return_type::OK;
 }
 

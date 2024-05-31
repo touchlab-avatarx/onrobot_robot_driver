@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 333
+    update_rate: 130
 
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
@@ -26,5 +26,3 @@ joint_trajectory_controller:
       stopped_velocity_tolerance: 0.2
       goal_time: 0.0
       gripper_joint: { trajectory: 0.2, goal: 0.04 }
-
-      # Do we need this block with the traj and goal ???
