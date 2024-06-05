@@ -7,13 +7,14 @@ Driver for the Onrobot 2FG7 Gripper
 ## Installation
 
 - git clone this package into the src folder of your ros2 workspace
-- run colcon build on your workspace
-- ensure that your computer is on the same subnet as the gripper. Eg. 192.168.1.x
-
-from the src directory run
+- from the src directory run
 ```
 vcs import onrobot_robot_driver/deps.repo
 ```
+- run colcon build on your workspace
+- ensure that your computer is on the same subnet as the gripper. Eg. 192.168.1.x
+
+
 
 ## Source Dependencies
 
