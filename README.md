@@ -2,12 +2,7 @@
 
 Driver for the Onrobot 2FG7 Gripper
 
-## Contents
-
-- hpp
-- cpp
-- controllers.yaml
-- launch file
+[Data Sheet](https://drive.google.com/file/d/1tfFRP-LclCFhrg05vA09GmZvozRFxEUy/view?usp=sharing)
 
 ## Installation
 
@@ -27,20 +22,30 @@ vcs import onrobot_robot_driver/deps.repo
 
 ## Implementation
 
-- initialisation
-- read
-- write
-
-- JointTrajectoryController
-  - position control
-
 Parameters
 
-- address: default = 192.168.1.1 - set in: onrobot_control.launch.py
-- port: default = 502            - set in: onrobot_2fg7_description onrobot_2fg7.urdf.xacro
-- force                          - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
-- position_filtering             - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
-- velocity_filtering             - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
+All parameters are exposed via the parameter server and have callbacks defined. These can all be
+set via RMQ for testing purposes.
+
+- address: default = 192.168.1.1
+  - the default IP address of the robot
+  - set in: onrobot_control.launch.py
+- port: default = 502
+  - the default port used by the robot
+  - set in: onrobot_2fg7_description onrobot_2fg7.urdf.xacro
+- force: default = 100
+  - The internal force measurement from the gripper
+  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
+- position_filtering: default = 1
+  - low pass filter to reduce noise if needed
+  - value == 1: no filtering
+  - value == > 0 & < 1: filtering applied.
+  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
+- velocity_filtering: default = 1
+  - low pass filter to reduce noise if needed
+  - value == 1: no filtering
+  - value == > 0 & < 1: filtering applied.
+  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
 
 ## Launch
 
