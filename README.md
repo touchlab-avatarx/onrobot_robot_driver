@@ -30,4 +30,3 @@ Start the controller:
 ```
 ros2 launch onrobot_robot_driver onrobot_control.launch.py
 ```
-

@@ -144,7 +144,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "address", description="IP address of gripper",
-            default_value="'192.168.1.1'",
+            default_value="'192.168.131.5'",
         )
     )
     declared_arguments.append(
@@ -209,7 +209,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "use_mock_hardware",
             default_value="false",
-            description="Start robot with fake hardware mirroring command to its states.",
+            description="Start robot with mock hardware mirroring command to its states.",
         )
     )
     declared_arguments.append(
