@@ -1,64 +1,32 @@
-# onrobot_driver
+The **OnRobot Robot Driver** package provides a hardware interface for controlling the OnRobot 2FG7 gripper with ROS2 Control. It includes both configuration and launch files, as well as a C++ API to facilitate hardware interaction.
 
-Driver for the Onrobot 2FG7 Gripper
+## ROS Control
 
-[Data Sheet](https://drive.google.com/file/d/1tfFRP-LclCFhrg05vA09GmZvozRFxEUy/view?usp=sharing)
+The `onrobot_robot_driver` package integrates with **ROS2 Control** to support the following functionalities:
+
+- **Position Command**: Allows sending position commands to the gripper.
+- **Position State**: Provides feedback on the current joint positions.
+- **Velocity State**: Provides feedback on the current joint velocities.
+
+---
+
+## Dependencies
+
+- **ros2_control**: The package is built on ros2_control and requires a working ROS2 installation.
+- **OnRobot API**: The driver is based on the [OnRobot API](https://github.com/touchlab-avatarx/onrobot_api) library. Add this package to your workspace as a source checkout using vcs.
+- **onrobot_2fg7_description**: [Robot description](https://github.com/touchlab-avatarx/onrobot_2fg7_description) Add this package to your workspace as a source checkout using vcs.
+
+---
 
 ## Installation
 
-- git clone this package into the src folder of your ros2 workspace
-- from the src directory run
+Follow [Colcon](https://colcon.readthedocs.io/en/released/user/quick-start.html) instructions for colcon package installation.
+
+---
+
+## Example usage
+
+Start the controller:
 ```
-vcs import onrobot_robot_driver/deps.repo
+ros2 launch onrobot_robot_driver onrobot_control.launch.py
 ```
-- run colcon build on your workspace
-- ensure that your computer is on the same subnet as the gripper. Eg. 192.168.1.x
-
-
-
-## Source Dependencies
-
-- onrobot_2fg7_description - git@github.com:touchlab-avatarx/onrobot_2fg7_description.git
-- onrobot_api - git@github.com:touchlab-avatarx/onrobot_api.git
-
-## Implementation
-
-Parameters
-
-All parameters are exposed via the parameter server and have callbacks defined. These can all be
-set via RMQ for testing purposes.
-
-- address: default = 192.168.1.1
-  - the default IP address of the robot
-  - set in: onrobot_control.launch.py
-- port: default = 502
-  - the default port used by the robot
-  - set in: onrobot_2fg7_description onrobot_2fg7.urdf.xacro
-- force: default = 100
-  - The internal force measurement from the gripper
-  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
-- position_filtering: default = 1
-  - low pass filter to reduce noise if needed
-  - value == 1: no filtering
-  - value == > 0 & < 1: filtering applied.
-  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
-- velocity_filtering: default = 1
-  - low pass filter to reduce noise if needed
-  - value == 1: no filtering
-  - value == > 0 & < 1: filtering applied.
-  - set in: onrobot_2fg7_description onrobot_2fg7.ros2_control.xacro
-
-## Launch
-
-* Launch the gripper controller:
-  ```
-  ros2 launch onrobot_robot_driver onrobot_control.launch.py
-  ```
-
-* launch rqt:
-  ```
-  rqt
-  ```
-
-  Navigate to: plugins -> Robot tools -> Joint trajectory controller
-
