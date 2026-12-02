@@ -208,6 +208,8 @@ hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::read(const
   // low-pass filtering
   hw_states_position_[0] = hw_states_position_[0] * (1.0 - alpha_) + measured_position * alpha_;
   hw_states_velocity_[0] = hw_states_velocity_[0] * (1.0 - beta_) + measured_velocity * beta_;
+  // Grip force (N); NaN here makes the joint limiter report every command as out of limits
+  hw_states_force_[0] = measured_force;
 
   publish_states();
   return hardware_interface::return_type::OK;
