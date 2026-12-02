@@ -97,13 +97,15 @@ def launch_setup(context, *args, **kwargs):
         package="controller_manager",
         executable="spawner",
         arguments=["joint_state_broadcaster",
-                   "--controller-manager", "/controller_manager"],
+                   "--controller-manager", "/controller_manager",
+                   "--param-file", initial_joint_controllers],
     )
 
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["joint_trajectory_controller", "-c", "/controller_manager"],
+        arguments=["joint_trajectory_controller", "-c", "/controller_manager",
+                   "--param-file", initial_joint_controllers],
     )
 
     # Delay rviz start after `joint_state_broadcaster`
