@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.22)
 project(onrobot_robot_driver)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -37,13 +37,16 @@ add_library(onrobot_robot_driver_plugin
   SHARED
   src/hardware_interface.cpp
 )
-ament_target_dependencies(
-  onrobot_robot_driver_plugin
-  ${${PROJECT_NAME}_EXPORTED_TARGETS}
-  ${THIS_PACKAGE_INCLUDE_DEPENDS}
+# ament_target_dependencies was removed in Lyrical: link imported targets directly
+target_link_libraries(onrobot_robot_driver_plugin
+  controller_manager::controller_manager
+  ${controller_manager_msgs_TARGETS}
+  hardware_interface::hardware_interface
+  pluginlib::pluginlib
+  rclcpp::rclcpp
+  rclcpp_lifecycle::rclcpp_lifecycle
+  onrobot_api
 )
-
-target_link_libraries(onrobot_robot_driver_plugin onrobot_api)
 target_include_directories(
   onrobot_robot_driver_plugin
   PRIVATE

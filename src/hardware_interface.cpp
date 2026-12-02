@@ -12,9 +12,10 @@ namespace onrobot
 auto logger = rclcpp::get_logger("Onrobot2FG7PositionHardwareInterface");
 
 hardware_interface::CallbackReturn
-Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::HardwareInfo & info)
+Onrobot2FG7PositionHardwareInterface::on_init(
+  const hardware_interface::HardwareComponentInterfaceParams & params)
 {
-  if (hardware_interface::SystemInterface::on_init(info) !=
+  if (hardware_interface::SystemInterface::on_init(params) !=
       hardware_interface::CallbackReturn::SUCCESS)
   {
       return hardware_interface::CallbackReturn::ERROR;
@@ -60,32 +61,73 @@ Onrobot2FG7PositionHardwareInterface::on_init(const hardware_interface::Hardware
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
-std::vector<hardware_interface::StateInterface>
-Onrobot2FG7PositionHardwareInterface::export_state_interfaces()
+namespace
 {
-  std::vector<hardware_interface::StateInterface> state_interfaces;
+hardware_interface::InterfaceDescription make_description(
+  const std::string & prefix, const std::string & name)
+{
+  hardware_interface::InterfaceInfo info;
+  info.name = name;
+  info.data_type = "double";
+  return hardware_interface::InterfaceDescription(prefix, info);
+}
+}  // namespace
+
+std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+Onrobot2FG7PositionHardwareInterface::on_export_state_interfaces()
+{
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> state_interfaces;
+  state_bindings_.clear();
+  auto add_state = [&](const std::string & prefix, const std::string & name, const double * value) {
+    auto handle = std::make_shared<hardware_interface::StateInterface>(
+      make_description(prefix, name));
+    std::ignore = handle->set_value(*value, true);
+    state_bindings_.emplace_back(handle, value);
+    state_interfaces.push_back(handle);
+  };
   for (std::size_t i = 0; i < info_.joints.size(); ++i)
   {
-    state_interfaces.emplace_back(hardware_interface::StateInterface(
-      info_.joints[i].name, hardware_interface::HW_IF_POSITION, &hw_states_position_[i]));
-    state_interfaces.emplace_back(hardware_interface::StateInterface(
-      info_.joints[i].name, hardware_interface::HW_IF_VELOCITY, &hw_states_velocity_[i]));
-    state_interfaces.emplace_back(hardware_interface::StateInterface(
-      info_.joints[i].name, hardware_interface::HW_IF_EFFORT, &hw_states_force_[i]));
+    add_state(info_.joints[i].name, hardware_interface::HW_IF_POSITION, &hw_states_position_[i]);
+    add_state(info_.joints[i].name, hardware_interface::HW_IF_VELOCITY, &hw_states_velocity_[i]);
+    add_state(info_.joints[i].name, hardware_interface::HW_IF_EFFORT, &hw_states_force_[i]);
   }
   return state_interfaces;
 }
 
-std::vector<hardware_interface::CommandInterface>
-Onrobot2FG7PositionHardwareInterface::export_command_interfaces()
+std::vector<hardware_interface::CommandInterface::SharedPtr>
+Onrobot2FG7PositionHardwareInterface::on_export_command_interfaces()
 {
-  std::vector<hardware_interface::CommandInterface> command_interfaces;
+  std::vector<hardware_interface::CommandInterface::SharedPtr> command_interfaces;
+  command_bindings_.clear();
   for (std::size_t i = 0; i < info_.joints.size(); ++i)
   {
-    command_interfaces.emplace_back(hardware_interface::CommandInterface(
-      info_.joints[i].name, hardware_interface::HW_IF_POSITION, &hw_commands_[i]));
+    auto handle = std::make_shared<hardware_interface::CommandInterface>(
+      make_description(info_.joints[i].name, hardware_interface::HW_IF_POSITION));
+    std::ignore = handle->set_value(hw_commands_[i], true);
+    command_bindings_.emplace_back(handle, &hw_commands_[i]);
+    command_interfaces.push_back(handle);
   }
   return command_interfaces;
+}
+
+void Onrobot2FG7PositionHardwareInterface::publish_states()
+{
+  for (const auto & [handle, value] : state_bindings_)
+  {
+    std::ignore = handle->set_value(*value, true);
+  }
+}
+
+void Onrobot2FG7PositionHardwareInterface::fetch_commands()
+{
+  for (const auto & [handle, value] : command_bindings_)
+  {
+    double command;
+    if (handle->get_value(command, true))
+    {
+      *value = command;
+    }
+  }
 }
 
 hardware_interface::CallbackReturn
@@ -131,6 +173,11 @@ Onrobot2FG7PositionHardwareInterface::on_activate(
       hw_commands_[0] = position_max_;
     }
   }
+  publish_states();
+  for (const auto & [handle, value] : command_bindings_)
+  {
+    std::ignore = handle->set_value(*value, true);
+  }
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -162,12 +209,14 @@ hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::read(const
   hw_states_position_[0] = hw_states_position_[0] * (1.0 - alpha_) + measured_position * alpha_;
   hw_states_velocity_[0] = hw_states_velocity_[0] * (1.0 - beta_) + measured_velocity * beta_;
 
+  publish_states();
   return hardware_interface::return_type::OK;
 }
 
 hardware_interface::return_type Onrobot2FG7PositionHardwareInterface::write(
   const rclcpp::Time& time, const rclcpp::Duration& period)
 {
+  fetch_commands();
   double cmd = std::max(position_min_, std::min(position_max_, hw_commands_[0]));
   api_->set_position(cmd * 2.0);
   return hardware_interface::return_type::OK;
